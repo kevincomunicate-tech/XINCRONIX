@@ -1,0 +1,18 @@
+{% comment %}Un mensaje del chat (misma estructura que pinta static/js/chat.js).
+  Uso: include con m=mensaje propio=bool autor=usuario modo="equipo"|"directo" tipo hora{% endcomment %}
+{% if tipo and tipo != "normal" %}
+  <div class="xp-msg xp-msg-{{ tipo }}" data-id="{{ m.pk }}">
+    <div class="xp-msg-aviso"><i class="bi {% if tipo == 'llamada' %}bi-camera-video{% else %}bi-info-circle{% endif %} me-1"></i>{{ m.contenido }}
+      {% if m.enlace %}<a href="{{ m.enlace }}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm ms-1">Unirse</a>{% endif %}
+      <span class="xp-msg-hora ms-2">{{ hora|date:"d/m H:i" }}</span></div>
+  </div>
+{% else %}
+  <div class="xp-msg{% if propio %} propio{% endif %}" data-id="{{ m.pk }}">
+    {% if not propio %}<div class="xp-avatar-mini" title="{{ autor|default:'Cuenta eliminada' }}">{{ autor.iniciales|default:"?" }}</div>{% endif %}
+    <div class="xp-burbuja">
+      {% if not propio and modo == "equipo" %}<div class="xp-msg-autor">{{ autor|default:"Cuenta eliminada" }}</div>{% endif %}
+      <div class="xp-msg-texto">{{ m.contenido|urlize }}</div>
+      <div class="xp-msg-hora">{{ hora|date:"d/m H:i" }}</div>
+    </div>
+  </div>
+{% endif %}

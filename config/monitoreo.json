@@ -13,8 +13,8 @@
   },
 
   "tablas_solo_conteo": {
-    "descripcion": "Tablas que se cuentan pero no se pueden abrir fila por fila. Las sesiones se ven en la pestaña 'Sesiones' sin exponer su clave.",
-    "modelos": ["sessions.session", "socialaccount.socialtoken"]
+    "descripcion": "Tablas que se cuentan pero no se pueden abrir fila por fila. Las sesiones se ven en la pestaña 'Sesiones' sin exponer su clave. Los mensajes privados y del chat de equipo nunca se muestran.",
+    "modelos": ["sessions.session", "socialaccount.socialtoken", "comunicacion.mensaje", "comunicacion.mensajeproyecto"]
   },
 
   "grupos": {
@@ -35,12 +35,12 @@
     {"texto": "Proyectos", "icono": "bi-kanban", "modelo": "dashboard.proyecto",
      "detalle": {"texto": "completados", "filtro": {"estado": "completado"}}},
     {"texto": "Tareas", "icono": "bi-check2-square", "modelo": "dashboard.tarea",
-     "detalle": {"texto": "completadas", "filtro": {"estado": "completada"}}}
+     "detalle": {"texto": "completadas", "filtro": {"estado": "hecha"}}}
   ],
 
   "alertas": [
     {"texto": "Tareas vencidas sin terminar", "nivel": "danger", "modelo": "dashboard.tarea",
-     "filtro": {"fecha_vencimiento__lt": "@hoy"}, "excluir": {"estado": "completada"}},
+     "filtro": {"fecha_vencimiento__lt": "@hoy"}, "excluir": {"estado": "hecha"}},
     {"texto": "Proyectos sin tareas", "nivel": "info", "modelo": "dashboard.proyecto",
      "filtro": {"tareas__isnull": true}},
     {"texto": "Cuentas desactivadas", "nivel": "secondary", "modelo": "cuentas.usuario",

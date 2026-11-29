@@ -10,6 +10,7 @@ urlpatterns = [
     # Inicio de sesión con Google (django-allauth): solo las URLs necesarias
     path("cuentas/social/", include("cuentas.urls_google")),
     path("app/", include("dashboard.urls")),  # todo lo que requiere sesión
+    path("app/", include("comunicacion.urls")),  # chat del equipo, mensajes, llamadas y notificaciones
     # Vista pública de un proyecto: fuera de /app/ para que no pida inicio de sesión.
     path("publico/", include("dashboard.urls_publico")),
     # Administradores activos de Xincronix

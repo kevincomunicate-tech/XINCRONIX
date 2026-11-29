@@ -1,0 +1,98 @@
+{% extends "base_dashboard.html" %}{% load static %}
+{% block titulo %}Equipo · {{ proyecto.nombre }}{% endblock %}
+{% block titulo_pagina %}Equipo del proyecto{% endblock %}
+{% block subtitulo_pagina %}Chat del equipo, mensajes directos y videollamadas{% endblock %}
+{% block accion_principal %}{% if puede_escribir %}<form method="post" action="{% url 'equipo_llamada' proyecto.pk %}" target="_blank" class="m-0">{% csrf_token %}<button class="btn btn-success btn-sm"><i class="bi bi-camera-video me-1"></i>{% if llamada %}Unirse a la llamada{% else %}Llamar al equipo{% endif %}</button></form>{% endif %}{% endblock %}
+{% block contenido %}
+{% include "dashboard/proyectos/_secciones.html" with activa="equipo" %}
+
+{% if not proyecto.es_grupal %}
+  <div class="xnx-card mb-3">
+    <div class="xnx-card-body text-center py-5">
+      <i class="bi bi-person-workspace xp-icono-grande"></i>
+      <h2 class="h5 mt-3">Este proyecto es individual</h2>
+      <p class="text-muted mb-3">El chat del equipo y las videollamadas se activan cuando el proyecto es grupal. Al invitar a alguien, el proyecto pasa a grupal automáticamente.</p>
+      {% if form_invitacion %}
+        <form method="post" action="{% url 'invitacion_crear' proyecto.pk %}" class="xnx-form-fila justify-content-center mx-auto" style="max-width:560px">{% csrf_token %}
+          <input name="email" type="email" class="form-control form-control-sm" placeholder="persona@correo.com" aria-label="Correo de la persona" required>
+          <select name="rol" class="form-select form-select-sm" aria-label="Permiso"><option value="editor">Colaborador</option><option value="lector">Solo lectura</option></select>
+          <button class="btn btn-primary btn-sm"><i class="bi bi-send me-1"></i>Invitar</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+{% else %}
+<div class="xp-banner-llamada mb-3" data-llamada-banner {% if not llamada %}hidden{% endif %}>
+  <span class="xp-pulso"></span>
+  <div class="flex-grow-1"><strong>Videollamada en curso</strong> · la inició <span data-llamada-quien>{{ llamada.organizador|default:"" }}</span></div>
+  <a href="{{ llamada.enlace|default:'#' }}" target="_blank" rel="noopener noreferrer" class="btn btn-success btn-sm" data-llamada-enlace><i class="bi bi-box-arrow-up-right me-1"></i>Unirse</a>
+  {% if llamada and llamada.organizador_id == request.user.pk or llamada and "miembros" in permisos %}
+    <form method="post" action="{% url 'equipo_llamada_finalizar' proyecto.pk llamada.pk %}" class="m-0">{% csrf_token %}<button class="btn btn-outline-danger btn-sm">Terminar</button></form>
+  {% endif %}
+</div>
+
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="xnx-card xp-chat" id="chat" data-chat data-modo="equipo" data-ultimo="{{ ultimo_id }}" data-url-nuevos="{% url 'equipo_mensajes' proyecto.pk %}">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-chat-dots me-2"></i>Chat del equipo</span><span class="small text-muted">{{ miembros|length }} integrante{{ miembros|length|pluralize }}</span></div>
+      <div class="xp-chat-lista" data-chat-lista aria-live="polite">
+        {% for m in mensajes_chat %}
+          {% include "comunicacion/_mensaje.html" with m=m propio=m.propio autor=m.autor modo="equipo" tipo=m.tipo hora=m.fecha %}
+        {% empty %}<p class="text-muted small text-center my-5" data-chat-vacio>Aún no hay mensajes. ¡Saluda a tu equipo!</p>{% endfor %}
+      </div>
+      {% if puede_escribir %}
+        <form method="post" action="{% url 'equipo_enviar' proyecto.pk %}" class="xp-chat-form" data-chat-form>{% csrf_token %}
+          <textarea name="contenido" rows="1" maxlength="{{ max_mensaje }}" class="form-control" placeholder="Escribe un mensaje para el equipo… (Enter envía, Shift+Enter salto de línea)" aria-label="Mensaje para el equipo" required></textarea>
+          <button type="submit" class="btn btn-primary" aria-label="Enviar"><i class="bi bi-send"></i></button>
+        </form>
+      {% else %}
+        <div class="xp-chat-form small text-muted">Puedes leer el chat, pero solo los participantes del proyecto pueden escribir.</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="xnx-card mb-3">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-people me-2"></i>Integrantes</span></div>
+      <div class="xnx-card-body">
+        {% for mb in miembros %}
+          <div class="xp-integrante">
+            <div class="xnx-avatar">{{ mb.usuario.iniciales }}</div>
+            <div class="flex-grow-1 min-w-0">
+              <div class="fw-semibold small text-truncate">{{ mb.usuario }}{% if mb.usuario_id == request.user.pk %} <span class="text-muted">(tú)</span>{% endif %}</div>
+              <div class="activity-time">{{ mb.get_rol_display }}{% if mb.usuario.cargo %} · {{ mb.usuario.cargo }}{% endif %}</div>
+            </div>
+            {% if mb.usuario_id != request.user.pk %}
+              <a href="{% url 'conversacion' mb.usuario_id %}" class="btn btn-outline-secondary btn-sm" title="Mensaje directo a {{ mb.usuario }}" aria-label="Mensaje directo a {{ mb.usuario }}"><i class="bi bi-chat-left-text"></i></a>
+              <form method="post" action="{% url 'llamada_directa' mb.usuario_id %}" target="_blank" class="m-0">{% csrf_token %}<button class="btn btn-outline-success btn-sm" title="Videollamada con {{ mb.usuario }}" aria-label="Videollamada con {{ mb.usuario }}"><i class="bi bi-telephone"></i></button></form>
+            {% endif %}
+          </div>
+        {% endfor %}
+        {% if proyecto.supervisor and proyecto.supervisor_id != request.user.pk %}
+          <div class="xp-integrante">
+            <div class="xnx-avatar">{{ proyecto.supervisor.iniciales }}</div>
+            <div class="flex-grow-1 min-w-0"><div class="fw-semibold small text-truncate">{{ proyecto.supervisor }}</div><div class="activity-time">Supervisor</div></div>
+            <a href="{% url 'conversacion' proyecto.supervisor_id %}" class="btn btn-outline-secondary btn-sm" aria-label="Mensaje directo al supervisor"><i class="bi bi-chat-left-text"></i></a>
+          </div>
+        {% endif %}
+        {% if invitaciones %}<div class="small text-muted mt-2"><i class="bi bi-hourglass-split me-1"></i>{{ invitaciones|length }} invitación{{ invitaciones|length|pluralize:"es" }} pendiente{{ invitaciones|length|pluralize }}</div>{% endif %}
+        {% if form_invitacion %}<a href="{% url 'proyecto_detalle' proyecto.pk %}#equipo" class="btn btn-outline-primary btn-sm w-100 mt-2"><i class="bi bi-person-plus me-1"></i>Invitar a alguien</a>{% endif %}
+      </div>
+    </div>
+    <div class="xnx-card">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-calendar-event me-2"></i>Reuniones programadas</span></div>
+      <div class="xnx-card-body">
+        {% for r in reuniones_proximas %}
+          <div class="d-flex justify-content-between align-items-center gap-2 small py-1 border-bottom">
+            <span><strong>{{ r.inicia_en|date:"j M H:i" }}</strong> · {{ r.titulo }}</span>
+            {% if r.enlace %}<a href="{{ r.enlace }}" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success btn-sm">Unirse</a>{% endif %}
+          </div>
+        {% empty %}<p class="small text-muted mb-2">No hay reuniones agendadas.</p>{% endfor %}
+        {% if "calendario" in permisos %}<a href="{% url 'proyecto_calendario' proyecto.pk %}#nuevo-evento" class="btn btn-outline-primary btn-sm w-100 mt-2"><i class="bi bi-plus-lg me-1"></i>Programar reunión</a>{% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/chat.js' %}?v=1"></script>{% endblock %}

@@ -5,9 +5,10 @@ from django.core.exceptions import ValidationError
 from django.db import models
 
 from cuentas.forms import CampoFecha, CampoFechaHora, FormularioBootstrap
+from comunicacion.models import EventoCalendario
 from cuentas.models import Usuario
 
-from .models import Correccion, DocumentoProyecto, Evento, InvitacionProyecto, Proyecto, ProyectoMiembro, Tarea
+from .models import Correccion, DocumentoProyecto, Etiqueta, Evento, InvitacionProyecto, Proyecto, ProyectoMiembro, Tarea
 
 
 class OrientacionProyectoForm(FormularioBootstrap, forms.Form):
@@ -72,21 +73,128 @@ class InvitacionForm(FormularioBootstrap, forms.ModelForm):
 class TareaForm(FormularioBootstrap, forms.ModelForm):
     class Meta:
         model = Tarea
-        fields = ["titulo", "descripcion", "estado", "prioridad", "fecha_vencimiento", "asignado_a"]
-        labels = {"asignado_a": "Responsable", "fecha_vencimiento": "Fecha límite"}
-        widgets = {"descripcion": forms.Textarea(attrs={"rows": 3}), "fecha_vencimiento": CampoFecha()}
+        fields = ["titulo", "descripcion", "tipo", "estado", "prioridad", "fecha_vencimiento", "asignado_a",
+                  "estimacion", "etiquetas", "bloqueada"]
+        labels = {"asignado_a": "Responsable", "fecha_vencimiento": "Fecha límite", "bloqueada": "Bloqueada"}
+        widgets = {"descripcion": forms.Textarea(attrs={"rows": 3}), "fecha_vencimiento": CampoFecha(),
+                   "etiquetas": forms.SelectMultiple(attrs={"size": 4}),
+                   "estimacion": forms.NumberInput(attrs={"min": 0, "max": 100, "placeholder": "Ej.: 3"})}
 
     def __init__(self, *args, proyecto, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["asignado_a"].queryset = proyecto.personas().order_by("first_name", "email")
         self.fields["asignado_a"].required = False
+        self.fields["etiquetas"].queryset = proyecto.etiquetas.all()
+        self.fields["etiquetas"].required = False
+        self.fields["etiquetas"].help_text = "Ctrl/Cmd + clic para elegir varias. Se crean desde el tablero."
+        # Los campos nuevos son opcionales: quien no los envíe obtiene los valores por defecto.
+        self.fields["tipo"].required = False
+
+    def clean_tipo(self):
+        return self.cleaned_data.get("tipo") or Tarea.Tipo.TAREA
+
+
+class TareaRapidaForm(forms.Form):
+    """Crear una tarea escribiendo solo el título, directo en una columna del tablero."""
+
+    titulo = forms.CharField(max_length=200)
+    estado = forms.ChoiceField(choices=Tarea.Estado.choices)
+
+    def clean_titulo(self):
+        titulo = self.cleaned_data["titulo"].strip()
+        if not titulo:
+            raise ValidationError("Escribe un título.")
+        return titulo
+
+
+class EtiquetaForm(FormularioBootstrap, forms.ModelForm):
+    class Meta:
+        model = Etiqueta
+        fields = ["nombre", "color"]
+
+    def __init__(self, *args, proyecto, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.proyecto = proyecto
+
+    def clean_nombre(self):
+        nombre = " ".join(self.cleaned_data["nombre"].split())
+        if not nombre:
+            raise ValidationError("Escribe un nombre.")
+        if self.proyecto.etiquetas.filter(nombre__iexact=nombre).exclude(pk=self.instance.pk).exists():
+            raise ValidationError("Ya existe una etiqueta con ese nombre.")
+        return nombre
+
+
+class ComentarioTareaForm(forms.Form):
+    contenido = forms.CharField(max_length=4000, widget=forms.Textarea(attrs={"rows": 3, "class": "form-control", "placeholder": "Escribe un comentario…"}))
+
+    def clean_contenido(self):
+        contenido = self.cleaned_data["contenido"].strip()
+        if not contenido:
+            raise ValidationError("El comentario no puede estar vacío.")
+        return contenido
+
+
+class ChecklistForm(forms.Form):
+    texto = forms.CharField(max_length=200)
+
+    def clean_texto(self):
+        texto = self.cleaned_data["texto"].strip()
+        if not texto:
+            raise ValidationError("Escribe la subtarea.")
+        return texto
+
+
+class LimitesWipForm(forms.Form):
+    """Límite de tareas por columna (0 o vacío = sin límite)."""
+
+    def __init__(self, *args, proyecto, **kwargs):
+        super().__init__(*args, **kwargs)
+        for estado, etiqueta in Tarea.Estado.choices:
+            if estado == Tarea.Estado.HECHA:
+                continue  # limitar lo terminado no tiene sentido
+            self.fields[estado] = forms.IntegerField(
+                label=etiqueta, min_value=0, max_value=99, required=False, initial=proyecto.limite_wip(estado),
+                widget=forms.NumberInput(attrs={"class": "form-control form-control-sm", "placeholder": "Sin límite"}))
+
+    def limites(self):
+        return {estado: valor for estado, valor in self.cleaned_data.items() if valor}
 
 
 class EventoForm(FormularioBootstrap, forms.ModelForm):
     class Meta:
         model = Evento
-        fields = ["titulo", "descripcion", "inicia_en", "termina_en"]
-        widgets = {"descripcion": forms.Textarea(attrs={"rows": 2}), "inicia_en": CampoFechaHora(), "termina_en": CampoFechaHora()}
+        fields = ["titulo", "tipo", "inicia_en", "termina_en", "todo_el_dia", "enlace", "descripcion"]
+        formfield_callback = campo_url_https
+        widgets = {"descripcion": forms.Textarea(attrs={"rows": 2}), "inicia_en": CampoFechaHora(), "termina_en": CampoFechaHora(),
+                   "enlace": forms.URLInput(attrs={"placeholder": "https://meet.jit.si/… (opcional)"})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["tipo"].required = False
+
+    def clean_tipo(self):
+        return self.cleaned_data.get("tipo") or Evento.Tipo.OTRO
+
+
+class NotaCalendarioForm(FormularioBootstrap, forms.ModelForm):
+    """Nota personal en «Mi calendario» (solo la ve su dueño)."""
+
+    class Meta:
+        model = EventoCalendario
+        fields = ["fecha_evento", "nota"]
+        labels = {"fecha_evento": "Fecha y hora", "nota": "Nota"}
+        widgets = {"fecha_evento": CampoFechaHora(), "nota": forms.Textarea(attrs={"rows": 2, "maxlength": 500})}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["nota"].required = True
+
+    def clean_nota(self):
+        nota = self.cleaned_data["nota"].strip()[:500]
+        if not nota:
+            raise ValidationError("Escribe la nota.")
+        return nota
 
 
 # Tipos y tamaño permitidos para documentos del proyecto. Nada ejecutable ni HTML:

@@ -1,0 +1,64 @@
+{% extends "base_dashboard.html" %}
+{% block titulo %}Mi calendario{% endblock %}
+{% block titulo_pagina %}Mi calendario{% endblock %}
+{% block subtitulo_pagina %}Eventos de tus proyectos, tus tareas y tus notas personales{% endblock %}
+{% block accion_principal %}<a href="{% url 'mi_calendario_ics' %}" class="btn btn-outline-secondary btn-sm" title="Importar en Google Calendar, Outlook o Apple Calendar"><i class="bi bi-download me-1"></i>Exportar .ics</a>{% endblock %}
+{% block contenido %}
+<div class="row g-3">
+  <div class="col-xl-9">
+    <div class="xnx-card">
+      <div class="xnx-card-body">
+        <form method="get" class="d-flex flex-wrap gap-2 mb-2 align-items-center">
+          <input type="hidden" name="mes" value="{{ mes_param }}">
+          <label class="small text-muted" for="filtroProyecto">Proyecto</label>
+          <select id="filtroProyecto" name="proyecto" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
+            <option value="">Todos (con mis notas)</option>
+            {% for p in proyectos %}<option value="{{ p.pk }}" {% if proyecto_id == p.pk|stringformat:"s" %}selected{% endif %}>{{ p.nombre }}</option>{% endfor %}
+          </select>
+          <noscript><button class="btn btn-outline-secondary btn-sm">Filtrar</button></noscript>
+        </form>
+        {% if proyecto_id %}{% include "dashboard/partials/calendario_mes.html" with url_nuevo="" extra_qs="&proyecto="|add:proyecto_id %}{% else %}{% include "dashboard/partials/calendario_mes.html" with url_nuevo="" extra_qs="" %}{% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-3">
+    <div class="xnx-card mb-3">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-calendar-week me-2"></i>Próximos 14 días</span></div>
+      <div class="xnx-card-body">
+        {% for item in proximos %}
+          <div class="xp-agenda-item">
+            <div class="xp-agenda-fecha"><span>{{ item.fecha|date:"d" }}</span><small>{{ item.fecha|date:"M" }}</small></div>
+            <div class="min-w-0">
+              <div class="small fw-semibold text-truncate"><span class="xp-cal-muestra {{ item.clase }}"></span>{% if item.url %}<a href="{{ item.url }}" class="text-reset"{% if item.tipo == "reunion" %} target="_blank" rel="noopener"{% endif %}>{{ item.titulo }}</a>{% else %}{{ item.titulo }}{% endif %}</div>
+              <div class="xp-notif-fecha">{% if item.proyecto %}{{ item.proyecto }} · {% endif %}{% if item.tipo == "tarea" %}fecha límite{% elif item.hora %}{{ item.hora|time:"H:i" }}{% else %}todo el día{% endif %}</div>
+            </div>
+          </div>
+        {% empty %}<p class="text-muted small mb-0">Nada programado en las próximas dos semanas.</p>{% endfor %}
+      </div>
+    </div>
+    <div class="xnx-card mb-3">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-sticky me-2"></i>Nota personal</span></div>
+      <div class="xnx-card-body">
+        <form method="post" action="{% url 'nota_crear' %}">{% csrf_token %}
+          {% include "partials/formulario.html" with form=form_nota una_columna=True %}
+          <button class="btn btn-primary btn-sm mt-3 w-100">Guardar nota</button>
+        </form>
+        <p class="form-text mb-0">Solo tú ves tus notas.</p>
+      </div>
+    </div>
+    {% if notas_proximas %}
+    <div class="xnx-card">
+      <div class="xnx-card-header"><span class="xnx-card-title">Mis próximas notas</span></div>
+      <div class="xnx-card-body">
+        {% for n in notas_proximas %}
+          <div class="d-flex justify-content-between gap-2 small py-1 border-bottom">
+            <span><strong>{{ n.fecha_evento|date:"j M H:i" }}</strong> · {{ n.nota|truncatechars:60 }}</span>
+            <form method="post" action="{% url 'nota_eliminar' n.pk %}" class="m-0">{% csrf_token %}<button class="btn btn-link btn-sm p-0 text-danger" aria-label="Eliminar nota"><i class="bi bi-x-lg"></i></button></form>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% comment %}
+  Cuadrícula mensual. Uso:
+  {% include "dashboard/partials/calendario_mes.html" with semanas=semanas url_nuevo=url_o_vacio mostrar_proyecto=False %}
+  url_nuevo: si llega, cada día muestra un "+" que abre el formulario con esa fecha.
+{% endcomment %}
+<div class="xp-cal-nav">
+  <a class="btn btn-outline-secondary btn-sm" href="{{ mes_anterior }}{{ extra_qs }}" aria-label="Mes anterior"><i class="bi bi-chevron-left"></i></a>
+  <h2 class="xp-cal-mes">{{ mes_nombre }}</h2>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ mes_siguiente }}{{ extra_qs }}" aria-label="Mes siguiente"><i class="bi bi-chevron-right"></i></a>
+  <a class="btn btn-outline-secondary btn-sm" href="{{ mes_actual }}">Hoy</a>
+</div>
+<div class="xp-cal" role="grid" aria-label="Calendario de {{ mes_nombre }}">
+  <div class="xp-cal-fila xp-cal-cabecera" role="row">{% for d in dias_semana %}<div role="columnheader">{{ d }}</div>{% endfor %}</div>
+  {% for semana in semanas %}
+    <div class="xp-cal-fila" role="row">
+      {% for dia in semana %}
+        <div class="xp-cal-dia{% if not dia.en_mes %} fuera{% endif %}{% if dia.es_hoy %} hoy{% endif %}{% if dia.fin_de_semana %} finde{% endif %}" role="gridcell" aria-label="{{ dia.fecha|date:'l j \d\e F' }}">
+          <div class="xp-cal-num">
+            <span>{{ dia.fecha.day }}</span>
+            {% if url_nuevo %}<a href="{{ url_nuevo }}?mes={{ mes_param }}&fecha={{ dia.fecha|date:'Y-m-d' }}#nuevo-evento" class="xp-cal-mas" aria-label="Agregar evento el {{ dia.fecha|date:'j M' }}">+</a>{% endif %}
+          </div>
+          {% for item in dia.items|slice:":4" %}
+            {% if item.url %}<a href="{{ item.url }}" class="xp-cal-item {{ item.clase }}"{% if item.tipo == "reunion" and not item.url|slice:":1" == "/" %} target="_blank" rel="noopener"{% endif %} title="{{ item.titulo }}{% if item.proyecto %} · {{ item.proyecto }}{% endif %}">{% else %}<span class="xp-cal-item {{ item.clase }}" title="{{ item.titulo }}">{% endif %}
+              {% if item.tipo == "tarea" %}<i class="bi bi-check2-square"></i>{% elif item.tipo == "reunion" %}<i class="bi bi-camera-video"></i>{% elif item.tipo == "nota" %}<i class="bi bi-sticky"></i>{% elif item.hora %}<span class="xp-cal-hora">{{ item.hora|time:"H:i" }}</span>{% endif %}
+              {{ item.titulo }}
+            {% if item.url %}</a>{% else %}</span>{% endif %}
+          {% endfor %}
+          {% if dia.items|length > 4 %}<span class="xp-cal-mas-items">+{{ dia.items|length|add:"-4" }} más</span>{% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+</div>
+<div class="xp-cal-leyenda small">
+  <span><i class="xp-cal-muestra cal-evento-reunion"></i>Reunión</span>
+  <span><i class="xp-cal-muestra cal-evento-entrega"></i>Entrega</span>
+  <span><i class="xp-cal-muestra cal-evento-hito"></i>Hito</span>
+  <span><i class="xp-cal-muestra cal-evento-otro"></i>Evento</span>
+  <span><i class="xp-cal-muestra cal-tarea"></i>Tarea</span>
+  <span><i class="xp-cal-muestra cal-tarea-vencida"></i>Tarea vencida</span>
+  <span><i class="xp-cal-muestra cal-tarea-hecha"></i>Tarea hecha</span>
+  <span><i class="xp-cal-muestra cal-reunion"></i>Videollamada</span>
+</div>
