@@ -14,6 +14,34 @@
 <div class="xnx-card mb-4"><div class="xnx-card-body">{{ proyecto.descripcion|linebreaksbr }}{% if proyecto.repositorio_url %}<div class="mt-2"><a href="{{ proyecto.repositorio_url }}" rel="noopener" target="_blank"><i class="bi bi-github"></i> Abrir repositorio/demo</a></div>{% endif %}</div></div>
 {% endif %}
 
+{% if sugerencias %}
+<div class="xnx-card mb-4 xp-sugerencias" id="sugerencias">
+  <div class="xnx-card-header">
+    <span class="xnx-card-title"><i class="bi bi-stars me-2"></i>Lo que le falta a tu proyecto</span>
+    <span class="small text-muted">Según tu encuesta inicial ({{ proyecto.get_finalidad_display|lower }} · {{ proyecto.get_metodologia_display }} · {{ proyecto.get_modalidad_display|lower }})</span>
+  </div>
+  <div class="xnx-card-body">
+    <div class="xp-sugerencias-rejilla">
+      {% for s in sugerencias|slice:":6" %}
+        <div class="xp-sugerencia xp-nivel-{{ s.nivel }}">
+          <i class="bi {{ s.icono }}"></i>
+          <div class="min-w-0">
+            <div class="fw-semibold small">{{ s.titulo }}</div>
+            <div class="small text-muted">{{ s.detalle }}</div>
+            {% if s.url %}<a href="{{ s.url }}" class="xp-link-mini">{{ s.accion|default:"Ir" }} <i class="bi bi-arrow-right"></i></a>{% endif %}
+          </div>
+        </div>
+      {% endfor %}
+    </div>
+    <form method="post" action="{% url 'proyecto_asistente' proyecto.pk %}?nuevo=1" class="mt-3 d-flex flex-wrap gap-2 align-items-center">{% csrf_token %}
+      <input type="hidden" name="pregunta" value="{{ pregunta_ia }}">
+      {% if ia_disponible %}<button class="btn btn-primary btn-sm"><i class="bi bi-magic me-1"></i>Pedir a la IA un plan con esto</button>{% else %}<a href="{% url 'proyecto_asistente' proyecto.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-stars me-1"></i>Configurar el asistente IA</a>{% endif %}
+      {% if sugerencias|length > 6 %}<span class="small text-muted">y {{ sugerencias|length|add:"-6" }} sugerencia{{ sugerencias|length|add:"-6"|pluralize }} más de menor prioridad.</span>{% endif %}
+    </form>
+  </div>
+</div>
+{% endif %}
+
 <div class="row g-3">
   {# Columna principal: tareas, documentos y visibilidad #}
   <div class="col-lg-7">
@@ -21,7 +49,7 @@
       <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-list-task me-2"></i>Tareas</span><a href="{% url 'proyecto_tablero' proyecto.pk %}" class="xnx-card-action">Abrir tablero</a></div>
       <div class="xnx-card-body">
         {% for t in tareas|slice:":5" %}
-          <div class="d-flex justify-content-between border-bottom py-2 gap-2"><div class="min-w-0"><strong class="small">{{ t.titulo }}</strong><div class="small text-muted">{{ t.asignado_a|default:"Sin asignar" }}</div></div><span class="badge text-bg-light border align-self-center">{{ t.get_estado_display }}</span></div>
+          <div class="d-flex justify-content-between border-bottom py-2 gap-2"><div class="min-w-0"><a href="{% url 'tarea_detalle' t.pk %}" class="small fw-semibold text-reset">{{ t.titulo }}</a><div class="small text-muted">{{ t.asignado_a|default:"Sin asignar" }}</div></div><span class="badge text-bg-light border align-self-center">{{ t.get_estado_display }}</span></div>
         {% empty %}<p class="text-muted small mb-0">Aún no hay tareas.</p>{% endfor %}
       </div>
     </div>
@@ -59,7 +87,7 @@
   {# Columna lateral: equipo y correcciones #}
   <div class="col-lg-5">
     <div class="xnx-card mb-3">
-      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-people me-2"></i>Equipo</span></div>
+      <div class="xnx-card-header" id="equipo"><span class="xnx-card-title"><i class="bi bi-people me-2"></i>Equipo</span>{% if proyecto.es_grupal %}<a href="{% url 'proyecto_equipo' proyecto.pk %}" class="xnx-card-action"><i class="bi bi-chat-dots me-1"></i>Chat y llamadas</a>{% endif %}</div>
       <div class="xnx-card-body">
         {% for m in miembros %}
           <div class="activity-item">
@@ -100,6 +128,14 @@
             </div>
           </form>
         {% endif %}
+      </div>
+    </div>
+
+    <div class="xnx-card mb-3">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-activity me-2"></i>Actividad reciente</span><a href="{% url 'proyecto_analytics' proyecto.pk %}" class="xnx-card-action">Estadísticas</a></div>
+      <div class="xnx-card-body">
+        {% for a in actividad_reciente %}<div class="xp-feed-item"><span class="xp-feed-punto"></span><div><div class="small">{% if a.tarea_id %}<a href="{% url 'tarea_detalle' a.tarea_id %}" class="text-reset">{{ a.descripcion }}</a>{% else %}{{ a.descripcion }}{% endif %}</div><div class="xp-notif-fecha">{{ a.fecha|timesince }}</div></div></div>
+        {% empty %}<p class="text-muted small mb-0">Aquí verás quién crea, mueve y completa tareas.</p>{% endfor %}
       </div>
     </div>
 

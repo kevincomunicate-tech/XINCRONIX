@@ -8,11 +8,18 @@ Xincronix es una aplicación Django para gestionar proyectos de tecnología y so
 - Visibilidad a elección del líder: **privado** (solo el equipo) o **público** con un enlace de solo lectura que no pide inicio de sesión. Muestra nombre, descripción, avance y tareas, pero no personas ni documentos. El líder puede generar un enlace nuevo, y el anterior deja de funcionar.
 - Invitar a alguien está siempre disponible para el líder. Si el proyecto era individual, pasa a grupal automáticamente al invitar.
 - El líder da permisos a cada integrante: **Colaborador** (edita tareas, calendario, canvas y documentos) o **Solo lectura**. Puede cambiarlos cuando quiera.
-- Tablero Kanban arrastrable, calendario, roadmap, estadísticas, documentos, correcciones del supervisor y canvas compartido.
+- **Tablero Kanban** al estilo Jira / GitHub Projects: arrastrar entre columnas y reordenar dentro de una columna; tipos de tarea (tarea, historia, error, mejora), clave `#12`, etiquetas con color, estimación en puntos, bandera de bloqueo, límites WIP por columna (los define el líder), creación rápida por columna y filtros (texto, responsable, prioridad, tipo, etiqueta, vencidas, bloqueadas) que quedan en la URL para compartir la vista.
+- **Detalle de tarea** con lista de verificación (subtareas), comentarios (también para «solo lectura» y supervisor) e historial de cambios.
+- **Calendario** mensual por proyecto con eventos (reunión, entrega, hito, recordatorio), fechas límite de tareas y videollamadas; agenda de los próximos 14 días, filtros y exportación **.ics** (Google Calendar, Outlook, Apple). **Mi calendario** reúne todos tus proyectos, tus tareas y tus notas personales.
+- **Estadísticas**: salud del proyecto (0–100 con motivos), pronóstico de entrega según la velocidad reciente, burndown con línea ideal, throughput semanal, tiempo de ciclo, carga de trabajo por persona, distribución por estado/prioridad/tipo/etiqueta, actividad reciente y exportación de tareas a CSV.
+- **«Lo que le falta a tu proyecto»**: recomendaciones según la encuesta inicial (finalidad, metodología, modalidad) y el estado real; con Gemini configurado, un botón le pide a la IA un plan de acción con ese diagnóstico.
+- **Equipo** (proyectos grupales): chat del equipo que se actualiza solo, mensajes directos a cualquier persona con la que compartes un proyecto, videollamadas del equipo o uno a uno (Jitsi Meet por defecto, sin cuenta ni clave; configurable con `VIDEOLLAMADAS_URL_BASE`) y reuniones agendadas con sala automática.
+- **Notificaciones** en la campana: asignaciones, comentarios, mensajes, llamadas y eventos.
+- Roadmap, documentos, correcciones del supervisor y canvas compartido.
 - Área de administración en `/administracion/`, para el rol global **Administrador**: gestión de cuentas y panel de **Monitoreo** de solo lectura (`/administracion/monitoreo/`).
 - **Reportes** (`/administracion/reportes/`), para el rol global Administrador: filtros de hasta 4 criterios (con «todos» o «alguno»), elección de columnas, vista previa y exportación a **Excel** (encabezados, filtros, panel fijo y hoja de criterios) o **PDF** (horizontal, con pie de página). Librerías: `openpyxl` y `reportlab`.
 - Asistente Gemini con respuestas en vivo e historial privado por proyecto, repositorios GitHub, inicio con Google y correos SMTP. Consulta [la configuración de las integraciones](docs/integraciones.md).
-- Mensajes directos, reuniones por proyecto, calendario personal y tickets de soporte (app `comunicacion`; por ahora solo tiene modelos).
+- Tickets de soporte (app `comunicacion`; por ahora solo tiene modelos).
 
 ## Ejecución local
 
@@ -89,6 +96,8 @@ python manage.py test
 
 - **Caja blanca** (`test_caja_blanca.py`, `test_superusuarios.py`): lógica interna de la política, el gestor de usuarios, la regla de superusuarios (modelo, lotes, señales y servicio), la visibilidad y los permisos por rol, las validaciones y las propiedades de los modelos.
 - **Caja negra** (`test_caja_negra*.py`, `test_comandos.py`): HTTP como lo haría una persona. Matriz de acceso por rol, flujo completo de proyectos, invitaciones, tablero, calendario, documentos, correcciones, canvas, aislamiento entre proyectos y reglas de administración.
+- **Tablero, calendario y estadísticas** (`dashboard/test_tablero_calendario_estadisticas.py`): reordenar y mover tarjetas, límites WIP, etiquetas, subtareas, comentarios, notificaciones de asignación, cuadrícula mensual, .ics, burndown, throughput, pronóstico, salud, CSV y sugerencias según la encuesta.
+- **Comunicación** (`comunicacion/test_equipo_y_mensajes.py`): chat del equipo, mensajes directos solo entre contactos, videollamadas, notificaciones y redirecciones seguras.
 - **Adversarias** (`test_adversarias.py`): un cliente exigente que intenta romper la aplicación con entradas raras, métodos HTTP extraños, escalada de privilegios y consultas fuera de lo permitido.
 
 Cobertura (opcional):
@@ -107,6 +116,10 @@ coverage report -m
 - Los documentos del proyecto solo aceptan PDF, Office, texto, imagen o ZIP, de hasta 10 MB.
 - El canvas tiene un límite de 512 KB y de profundidad de anidación.
 - El monitoreo nunca muestra contraseñas, tokens ni claves de sesión, no permite filtrar por esos campos y no los exporta. Las celdas del CSV que empiezan con `= + - @` se escapan.
+- El monitoreo solo **cuenta** los mensajes directos y del chat de equipo: su contenido no se abre fila por fila.
+- El chat de un proyecto solo lo escriben sus participantes; un mensaje directo solo se envía a alguien con quien se comparte un proyecto. Todo el texto de los chats se muestra escapado (sin HTML).
+- Las salas de videollamada llevan una parte aleatoria: no se pueden adivinar. Las notificaciones solo redirigen a rutas internas.
+- La exportación de tareas a CSV también escapa las celdas que empiezan con `= + - @`.
 
 ## Correo e invitaciones
 
@@ -117,5 +130,7 @@ Por defecto el correo se imprime en consola: el enlace de la invitación aparece
 - **Los documentos se guardan en `media/` y, mientras `DEBUG` esté activo, se sirven por su URL sin pedir inicio de sesión.** Quien tenga el enlace puede abrirlo. Antes de producción hay que servirlos con una vista protegida o un almacenamiento privado.
 - No hay límite de intentos de inicio de sesión. Antes de producción conviene agregarlo.
 - El canvas guarda el último envío recibido; no hay edición simultánea en tiempo real.
-- El calendario no sincroniza con Google Calendar, Outlook ni otros servicios.
+- El calendario se exporta en `.ics` para importarlo en Google Calendar, Outlook o Apple Calendar, pero no hay sincronización automática en ambos sentidos.
+- El chat se actualiza consultando al servidor cada pocos segundos (no usa websockets). Para muchos usuarios simultáneos convendría Django Channels.
+- Las videollamadas se abren en Jitsi Meet (servicio externo). Para datos sensibles, usa un servidor Jitsi propio con `VIDEOLLAMADAS_URL_BASE`.
 - Antes de producción, cambia `DJANGO_SECRET_KEY`, `DEBUG`, `ALLOWED_HOSTS`, el correo y la base de datos.

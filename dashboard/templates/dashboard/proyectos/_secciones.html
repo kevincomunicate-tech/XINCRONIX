@@ -8,6 +8,7 @@
   <a href="{% url 'proyecto_calendario' proyecto.pk %}"{% if activa == "calendario" %} class="active" aria-current="page"{% endif %}><i class="bi bi-calendar3"></i> Calendario</a>
   <a href="{% url 'proyecto_roadmap' proyecto.pk %}"{% if activa == "roadmap" %} class="active" aria-current="page"{% endif %}><i class="bi bi-signpost-2"></i> Roadmap</a>
   <a href="{% url 'proyecto_canvas' proyecto.pk %}"{% if activa == "canvas" %} class="active" aria-current="page"{% endif %}><i class="bi bi-easel2"></i> Canvas</a>
+  <a href="{% url 'proyecto_equipo' proyecto.pk %}"{% if activa == "equipo" %} class="active" aria-current="page"{% endif %}><i class="bi bi-chat-dots"></i> Equipo</a>
   <a href="{% url 'proyecto_analytics' proyecto.pk %}"{% if activa == "estadisticas" %} class="active" aria-current="page"{% endif %}><i class="bi bi-graph-up"></i> Estadísticas</a>
   <a href="{% url 'proyecto_repositorio' proyecto.pk %}"{% if activa == "repositorio" %} class="active" aria-current="page"{% endif %}><i class="bi bi-github"></i> Repositorio</a>
   <a href="{% url 'proyecto_asistente' proyecto.pk %}"{% if activa == "asistente" %} class="active" aria-current="page"{% endif %}><i class="bi bi-stars"></i> Asistente IA</a>

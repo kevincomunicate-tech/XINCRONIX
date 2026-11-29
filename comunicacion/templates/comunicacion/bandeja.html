@@ -1,0 +1,39 @@
+{% extends "base_dashboard.html" %}
+{% block titulo %}Mensajes{% endblock %}
+{% block titulo_pagina %}Mensajes{% endblock %}
+{% block subtitulo_pagina %}Conversaciones directas con las personas de tus proyectos{% endblock %}
+{% block contenido %}
+<div class="row g-3">
+  <div class="col-lg-7">
+    <div class="xnx-card">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-chat-left-text me-2"></i>Conversaciones</span></div>
+      <div class="xnx-card-body p-0">
+        {% for c in conversaciones %}
+          <a href="{% url 'conversacion' c.persona.pk %}" class="xp-conversacion{% if c.sin_leer %} no-leida{% endif %}">
+            <div class="xnx-avatar">{{ c.persona.iniciales }}</div>
+            <div class="flex-grow-1 min-w-0">
+              <div class="d-flex justify-content-between gap-2"><strong class="small text-truncate">{{ c.persona }}</strong><span class="xp-notif-fecha flex-none">{{ c.ultimo.fecha_envio|timesince }}</span></div>
+              <div class="small text-muted text-truncate">{% if c.ultimo.remitente_id == request.user.pk %}Tú: {% endif %}{{ c.ultimo.contenido }}</div>
+            </div>
+            {% if c.sin_leer %}<span class="xp-badge-menu">{{ c.sin_leer }}</span>{% endif %}
+          </a>
+        {% empty %}<div class="xnx-vacio py-5"><i class="bi bi-chat-square-dots"></i><p class="small mt-2 mb-0">Todavía no tienes conversaciones.</p></div>{% endfor %}
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-5">
+    <div class="xnx-card">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-person-plus me-2"></i>Escribir a alguien de tus proyectos</span></div>
+      <div class="xnx-card-body">
+        {% for persona in sin_conversacion %}
+          <div class="xp-integrante">
+            <div class="xnx-avatar">{{ persona.iniciales }}</div>
+            <div class="flex-grow-1 min-w-0"><div class="fw-semibold small text-truncate">{{ persona }}</div>{% if persona.cargo %}<div class="activity-time">{{ persona.cargo }}</div>{% endif %}</div>
+            <a href="{% url 'conversacion' persona.pk %}" class="btn btn-outline-primary btn-sm" aria-label="Escribir a {{ persona }}"><i class="bi bi-chat-left-text"></i></a>
+          </div>
+        {% empty %}<p class="small text-muted mb-0">Cuando compartas un proyecto con otras personas, aparecerán aquí.</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

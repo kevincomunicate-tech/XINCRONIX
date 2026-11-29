@@ -1,0 +1,100 @@
+{% extends "base_dashboard.html" %}
+{% block titulo %}{{ tarea.clave }} {{ tarea.titulo }}{% endblock %}
+{% block volver %}{% url 'proyecto_tablero' proyecto.pk as destino %}{% include "partials/volver.html" with url=destino texto="Tablero" %}{% endblock %}
+{% block titulo_pagina %}{{ tarea.clave }} · {{ tarea.titulo }}{% endblock %}
+{% block subtitulo_pagina %}{{ proyecto.nombre }}{% endblock %}
+{% block accion_principal %}{% if "tareas" in permisos %}<a href="{% url 'tarea_editar' tarea.pk %}" class="btn btn-outline-primary btn-sm"><i class="bi bi-pencil me-1"></i>Editar</a>{% endif %}{% endblock %}
+{% block contenido %}
+<div class="row g-3">
+  <div class="col-lg-8">
+    <div class="xnx-card mb-3">
+      <div class="xnx-card-body">
+        <div class="d-flex flex-wrap gap-2 mb-3">
+          <span class="badge text-bg-light border"><i class="bi {{ icono_tipo }} me-1"></i>{{ tarea.get_tipo_display }}</span>
+          <span class="badge xp-badge-estado xp-estado-{{ tarea.estado }}">{{ tarea.get_estado_display }}</span>
+          <span class="badge text-bg-light border"><span class="priority-{{ tarea.prioridad }} d-inline-block me-1"></span>Prioridad {{ tarea.get_prioridad_display|lower }}</span>
+          {% if tarea.bloqueada %}<span class="badge text-bg-danger"><i class="bi bi-slash-circle me-1"></i>Bloqueada</span>{% endif %}
+          {% for e in tarea.etiquetas.all %}<span class="xp-etiqueta xp-color-{{ e.color }}">{{ e.nombre }}</span>{% endfor %}
+        </div>
+        {% if tarea.descripcion %}<div class="xp-descripcion">{{ tarea.descripcion|linebreaksbr }}</div>{% else %}<p class="text-muted small mb-0">Sin descripción.</p>{% endif %}
+      </div>
+    </div>
+
+    <div class="xnx-card mb-3">
+      <div class="xnx-card-header">
+        <span class="xnx-card-title"><i class="bi bi-check2-all me-2"></i>Lista de verificación</span>
+        {% if checklist %}<span class="small text-muted">{{ checklist_hechos }}/{{ checklist|length }}</span>{% endif %}
+      </div>
+      <div class="xnx-card-body">
+        {% if checklist %}<div class="xnx-progress mb-3"><div class="xnx-progress-bar" style="width:{% widthratio checklist_hechos checklist|length 100 %}%"></div></div>{% endif %}
+        {% for item in checklist %}
+          <div class="xp-check-item">
+            {% if "tareas" in permisos %}
+              <form method="post" action="{% url 'checklist_alternar' tarea.pk item.pk %}" class="m-0">{% csrf_token %}
+                <button class="xp-check-boton" aria-label="{% if item.hecho %}Marcar como pendiente{% else %}Marcar como hecha{% endif %}: {{ item.texto }}"><i class="bi {% if item.hecho %}bi-check-square-fill{% else %}bi-square{% endif %}"></i></button>
+              </form>
+            {% else %}<i class="bi {% if item.hecho %}bi-check-square-fill{% else %}bi-square{% endif %}"></i>{% endif %}
+            <span class="flex-grow-1{% if item.hecho %} text-decoration-line-through text-muted{% endif %}">{{ item.texto }}</span>
+            {% if "tareas" in permisos %}
+              <form method="post" action="{% url 'checklist_eliminar' tarea.pk item.pk %}" class="m-0">{% csrf_token %}<button class="btn btn-sm btn-link text-danger p-0" aria-label="Eliminar {{ item.texto }}"><i class="bi bi-x-lg"></i></button></form>
+            {% endif %}
+          </div>
+        {% empty %}<p class="text-muted small">Divide la tarea en pasos pequeños para ver su avance.</p>{% endfor %}
+        {% if "tareas" in permisos %}
+          <form method="post" action="{% url 'checklist_agregar' tarea.pk %}" class="xnx-form-fila mt-2">{% csrf_token %}
+            <input name="texto" maxlength="200" class="form-control form-control-sm" placeholder="Nueva subtarea" aria-label="Nueva subtarea" required>
+            <button class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Agregar</button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="xnx-card mb-3" id="comentarios">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-chat-quote me-2"></i>Comentarios ({{ comentarios|length }})</span></div>
+      <div class="xnx-card-body">
+        {% for c in comentarios %}
+          <div class="xp-comentario">
+            <div class="xp-avatar-mini">{{ c.autor.iniciales|default:"?" }}</div>
+            <div class="flex-grow-1 min-w-0">
+              <div class="small"><strong>{{ c.autor|default:"Cuenta eliminada" }}</strong> <span class="text-muted">· {{ c.fecha|date:"j M Y, H:i" }}</span></div>
+              <div class="xp-comentario-texto">{{ c.contenido|urlize|linebreaksbr }}</div>
+            </div>
+            {% if c.autor_id == request.user.pk or "miembros" in permisos %}
+              <form method="post" action="{% url 'comentario_eliminar' tarea.pk c.pk %}" class="m-0">{% csrf_token %}<button class="btn btn-sm btn-link text-muted p-0" aria-label="Eliminar comentario" title="Eliminar"><i class="bi bi-trash"></i></button></form>
+            {% endif %}
+          </div>
+        {% empty %}<p class="text-muted small">Aún no hay comentarios. Usa este espacio para dudas, avances o decisiones.</p>{% endfor %}
+        <form method="post" action="{% url 'comentario_crear' tarea.pk %}" class="mt-3">{% csrf_token %}
+          {{ form_comentario.contenido }}
+          <button class="btn btn-primary btn-sm mt-2"><i class="bi bi-send me-1"></i>Comentar</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="xnx-card mb-3">
+      <div class="xnx-card-header"><span class="xnx-card-title">Detalles</span></div>
+      <div class="xnx-card-body small">
+        <dl class="xp-detalles">
+          <dt>Responsable</dt><dd>{% if tarea.asignado_a %}<span class="xp-avatar-mini me-1">{{ tarea.asignado_a.iniciales }}</span>{{ tarea.asignado_a }}{% else %}Sin asignar{% endif %}</dd>
+          <dt>Fecha límite</dt><dd class="{% if tarea.vencida %}text-danger fw-semibold{% endif %}">{{ tarea.fecha_vencimiento|date:"j M Y"|default:"Sin fecha" }}{% if tarea.vencida %} · vencida{% endif %}</dd>
+          <dt>Estimación</dt><dd>{% if tarea.estimacion is not None %}{{ tarea.estimacion }} puntos{% else %}Sin estimar{% endif %}</dd>
+          <dt>Creada por</dt><dd>{{ tarea.creado_por|default:"—" }} · {{ tarea.fecha_creacion|date:"j M Y" }}</dd>
+          {% if tarea.fecha_completada %}<dt>Completada</dt><dd>{{ tarea.fecha_completada|date:"j M Y, H:i" }}</dd>{% endif %}
+        </dl>
+        {% if "tareas" in permisos %}
+          <a href="{% url 'tarea_eliminar' tarea.pk %}" class="btn btn-outline-danger btn-sm w-100 mt-2"><i class="bi bi-trash me-1"></i>Eliminar tarea</a>
+        {% endif %}
+      </div>
+    </div>
+    <div class="xnx-card">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-clock-history me-2"></i>Historial</span></div>
+      <div class="xnx-card-body">
+        {% for a in historial %}<div class="xp-feed-item"><span class="xp-feed-punto"></span><div><div class="small">{{ a.descripcion }}</div><div class="xp-notif-fecha">{{ a.fecha|timesince }}</div></div></div>
+        {% empty %}<p class="text-muted small mb-0">Sin movimientos todavía.</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,3 +1,136 @@
 {% extends "base_dashboard.html" %}
-{% block titulo %}Estadísticas · {{ proyecto.nombre }}{% endblock %}{% block titulo_pagina %}Estadísticas del proyecto{% endblock %}{% block subtitulo_pagina %}Una lectura clara del flujo de trabajo, al estilo Projects{% endblock %}
-{% block contenido %}{% include "dashboard/proyectos/_secciones.html" with activa="estadisticas" %}<div class="row g-3 mb-4"><div class="col-md-4"><div class="stat-card"><div class="stat-label">Avance</div><div class="stat-value">{{ avance }}%</div></div></div><div class="col-md-4"><div class="stat-card"><div class="stat-label">Tareas completadas</div><div class="stat-value">{{ hechas }}/{{ total }}</div></div></div><div class="col-md-4"><div class="stat-card"><div class="stat-label">Fechas vencidas</div><div class="stat-value">{{ vencidas }}</div></div></div></div><div class="xnx-card"><div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-bar-chart-line me-2"></i>Distribución del tablero</span></div><div class="xnx-card-body">{% for estado in estados %}<div class="metric-row"><div class="d-flex justify-content-between"><span>{{ estado.nombre }}</span><strong>{{ estado.total }}</strong></div><div class="metric-bar"><span style="width:{% widthratio estado.total total 100 %}%"></span></div></div>{% endfor %}</div></div>{% endblock %}
+{% block titulo %}Estadísticas · {{ proyecto.nombre }}{% endblock %}
+{% block titulo_pagina %}Estadísticas del proyecto{% endblock %}
+{% block subtitulo_pagina %}Avance, ritmo del equipo, carga de trabajo y pronóstico de entrega{% endblock %}
+{% block accion_principal %}<a href="{% url 'proyecto_exportar_tareas' proyecto.pk %}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-filetype-csv me-1"></i>Exportar tareas</a>{% endblock %}
+{% block contenido %}
+{% include "dashboard/proyectos/_secciones.html" with activa="estadisticas" %}
+
+{# Salud y pronóstico #}
+<div class="row g-3 mb-3">
+  <div class="col-lg-5">
+    <div class="xnx-card h-100 xp-salud xp-salud-{{ stats.salud.nivel }}">
+      <div class="xnx-card-body d-flex gap-3 align-items-center">
+        <div class="xp-salud-anillo" style="--valor: {{ stats.salud.puntaje|default:0 }}"><span>{% if stats.salud.puntaje is not None %}{{ stats.salud.puntaje }}{% else %}—{% endif %}</span></div>
+        <div>
+          <div class="stat-label">Salud del proyecto</div>
+          <div class="h5 mb-1">{{ stats.salud.texto }}</div>
+          <ul class="small text-muted mb-0 ps-3">{% for m in stats.salud.motivos %}<li>{{ m }}</li>{% endfor %}</ul>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-7">
+    <div class="xnx-card h-100">
+      <div class="xnx-card-body">
+        <div class="stat-label"><i class="bi bi-binoculars me-1"></i>Pronóstico de entrega</div>
+        <p class="mb-2 mt-1">{{ stats.pronostico.texto }}</p>
+        <div class="d-flex flex-wrap gap-3 small text-muted">
+          <span><strong class="text-body">{{ stats.pronostico.velocidad }}</strong> tareas/semana (últimas 2 semanas)</span>
+          <span>Cierre: <strong class="text-body">{{ proyecto.fecha_fin|date:"j M Y"|default:"sin definir" }}</strong></span>
+          {% if stats.ciclo_promedio is not None %}<span>Tiempo de ciclo: <strong class="text-body">{{ stats.ciclo_promedio }} días</strong></span>{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+{# KPIs #}
+<div class="row g-3 mb-3">
+  <div class="col-6 col-lg-3"><div class="stat-card"><div class="stat-label">Avance</div><div class="stat-value">{{ avance }}%</div><div class="small text-muted">{{ hechas }}/{{ total }} tareas completadas</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat-card"><div class="stat-label">Puntos</div><div class="stat-value">{{ stats.puntos_hechos }}/{{ stats.puntos_total }}</div><div class="small text-muted">{{ stats.avance_puntos }}% del esfuerzo estimado</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat-card"><div class="stat-label">Fechas vencidas</div><div class="stat-value{% if vencidas %} text-danger{% endif %}">{{ vencidas }}</div><div class="small text-muted">{{ stats.bloqueadas }} bloqueada{{ stats.bloqueadas|pluralize }} · {{ stats.sin_asignar }} sin responsable</div></div></div>
+  <div class="col-6 col-lg-3"><div class="stat-card"><div class="stat-label">Últimos 7 días</div><div class="stat-value">+{{ stats.completadas_7 }}</div><div class="small text-muted">completadas · {{ stats.creadas_7 }} creadas</div></div></div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-8">
+    <div class="xnx-card h-100">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-graph-down me-2"></i>Burndown</span><span class="small text-muted">Tareas abiertas por día{% if stats.burndown.ideal %} · línea ideal hasta el cierre{% endif %}</span></div>
+      <div class="xnx-card-body">{% if stats.burndown.etiquetas %}<div class="xp-grafica"><canvas id="graficaBurndown" aria-label="Gráfica de burndown" role="img"></canvas></div>{% else %}<p class="text-muted small mb-0">Crea tareas para ver el burndown.</p>{% endif %}</div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="xnx-card h-100">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-bar-chart-line me-2"></i>Distribución del tablero</span></div>
+      <div class="xnx-card-body">
+        {% for estado in estados %}<div class="metric-row"><div class="d-flex justify-content-between"><span>{{ estado.nombre }}</span><strong>{{ estado.total }}</strong></div><div class="metric-bar"><span class="xp-estado-{{ estado.codigo }}" style="width:{{ estado.pct }}%"></span></div></div>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3 mb-3">
+  <div class="col-lg-6">
+    <div class="xnx-card h-100">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-speedometer me-2"></i>Throughput</span><span class="small text-muted">Completadas por semana</span></div>
+      <div class="xnx-card-body"><div class="xp-grafica xp-grafica-baja"><canvas id="graficaThroughput" aria-label="Tareas completadas por semana" role="img"></canvas></div></div>
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="xnx-card h-100">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-people me-2"></i>Carga de trabajo</span><span class="small text-muted">Abiertas · hechas</span></div>
+      <div class="xnx-card-body">
+        {% for fila in stats.carga %}
+          <div class="xp-carga">
+            <div class="d-flex justify-content-between small mb-1">
+              <span>{% if fila.persona %}<span class="xp-avatar-mini me-1">{{ fila.persona.iniciales }}</span>{{ fila.persona }}{% else %}<span class="xp-avatar-mini xp-sin-asignar me-1"><i class="bi bi-person"></i></span>Sin asignar{% endif %}</span>
+              <span class="text-muted">{{ fila.abiertas }} abiertas{% if fila.puntos_abiertos %} ({{ fila.puntos_abiertos }} pts){% endif %} · {{ fila.hechas }} hechas{% if fila.vencidas %} · <span class="text-danger">{{ fila.vencidas }} vencidas</span>{% endif %}</span>
+            </div>
+            <div class="xp-carga-barra"><span class="abiertas" style="width:{{ fila.pct_abiertas }}%"></span><span class="hechas" style="width:{{ fila.pct_hechas }}%"></span></div>
+          </div>
+        {% empty %}<p class="text-muted small mb-0">Sin integrantes.</p>{% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-3">
+  <div class="col-md-6 col-xl-3">
+    <div class="xnx-card h-100"><div class="xnx-card-header"><span class="xnx-card-title">Por prioridad</span></div><div class="xnx-card-body">
+      {% for p in stats.por_prioridad %}<div class="metric-row"><div class="d-flex justify-content-between small"><span><span class="priority-{{ p.codigo }} d-inline-block me-1"></span>{{ p.nombre }}</span><strong>{{ p.total }}</strong></div><div class="metric-bar"><span style="width:{{ p.pct }}%"></span></div></div>{% endfor %}
+    </div></div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="xnx-card h-100"><div class="xnx-card-header"><span class="xnx-card-title">Por tipo</span></div><div class="xnx-card-body">
+      {% for t in stats.por_tipo %}<div class="metric-row"><div class="d-flex justify-content-between small"><span>{{ t.nombre }}</span><strong>{{ t.total }}</strong></div><div class="metric-bar"><span style="width:{{ t.pct }}%"></span></div></div>{% endfor %}
+    </div></div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="xnx-card h-100"><div class="xnx-card-header"><span class="xnx-card-title">Por etiqueta</span></div><div class="xnx-card-body">
+      {% for e in stats.por_etiqueta %}<div class="metric-row"><div class="d-flex justify-content-between small"><span class="xp-etiqueta xp-color-{{ e.etiqueta.color }}">{{ e.etiqueta.nombre }}</span><strong>{{ e.total }}</strong></div><div class="metric-bar"><span style="width:{{ e.pct }}%"></span></div></div>
+      {% empty %}<p class="text-muted small mb-0">Sin etiquetas. Créalas desde el tablero.</p>{% endfor %}
+    </div></div>
+  </div>
+  <div class="col-md-6 col-xl-3">
+    <div class="xnx-card h-100"><div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-activity me-2"></i>Actividad reciente</span></div><div class="xnx-card-body">
+      {% for a in actividad_reciente %}<div class="xp-feed-item"><span class="xp-feed-punto"></span><div><div class="small">{{ a.descripcion }}</div><div class="xp-notif-fecha">{{ a.fecha|timesince }}</div></div></div>
+      {% empty %}<p class="text-muted small mb-0">Sin actividad registrada.</p>{% endfor %}
+    </div></div>
+  </div>
+</div>
+{{ graficas|json_script:"datosGraficas" }}
+{% endblock %}
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  if (!window.Chart) return;  // sin conexión a la CDN las tarjetas siguen mostrando los números
+  var datos = JSON.parse(document.getElementById('datosGraficas').textContent);
+  var oscuro = document.documentElement.getAttribute('data-theme') === 'dark';
+  var texto = oscuro ? '#8b98b4' : '#5b6578', lineas = oscuro ? 'rgba(148,170,220,.14)' : 'rgba(7,16,31,.08)';
+  Chart.defaults.color = texto; Chart.defaults.borderColor = lineas; Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+  var comunes = {responsive: true, maintainAspectRatio: false, plugins: {legend: {labels: {boxWidth: 12}}},
+                 scales: {y: {beginAtZero: true, ticks: {precision: 0}}, x: {grid: {display: false}}}};
+  var b = document.getElementById('graficaBurndown');
+  if (b && datos.burndown.etiquetas.length) {
+    var series = [{label: 'Abiertas', data: datos.burndown.reales, borderColor: '#2a5bff', backgroundColor: 'rgba(42,91,255,.12)', fill: true, tension: .25, pointRadius: 2}];
+    if (datos.burndown.ideal.length) series.push({label: 'Ideal', data: datos.burndown.ideal, borderColor: '#9aa4b8', borderDash: [6, 4], pointRadius: 0, fill: false});
+    new Chart(b, {type: 'line', data: {labels: datos.burndown.etiquetas, datasets: series}, options: comunes});
+  }
+  var t = document.getElementById('graficaThroughput');
+  if (t) new Chart(t, {type: 'bar', data: {labels: datos.throughput.etiquetas, datasets: [{label: 'Completadas', data: datos.throughput.valores, backgroundColor: '#10b981', borderRadius: 6, maxBarThickness: 36}]},
+                       options: Object.assign({}, comunes, {plugins: {legend: {display: false}}})});
+})();
+</script>
+{% endblock %}

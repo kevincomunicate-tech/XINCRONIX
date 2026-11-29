@@ -1,0 +1,18 @@
+{% extends "base_dashboard.html" %}
+{% block titulo %}Notificaciones{% endblock %}
+{% block titulo_pagina %}Notificaciones{% endblock %}
+{% block subtitulo_pagina %}Asignaciones, comentarios, mensajes, llamadas y eventos{% endblock %}
+{% block accion_principal %}{% if notificaciones_sin_leer %}<form method="post" action="{% url 'notificaciones_leer_todas' %}" class="m-0">{% csrf_token %}<button class="btn btn-outline-secondary btn-sm"><i class="bi bi-check2-all me-1"></i>Marcar todas como leídas</button></form>{% endif %}{% endblock %}
+{% block contenido %}
+<div class="xnx-card" style="max-width: 820px">
+  <div class="xnx-card-body p-0">
+    {% for n in notificaciones %}
+      <a href="{% url 'notificacion_abrir' n.pk %}" class="xp-notif-item xp-notif-fila{% if not n.leida %} no-leida{% endif %}">
+        <i class="bi {% if n.tipo == 'asignacion' %}bi-person-check{% elif n.tipo == 'comentario' %}bi-chat-quote{% elif n.tipo == 'mensaje' %}bi-envelope{% elif n.tipo == 'llamada' %}bi-telephone{% else %}bi-calendar-event{% endif %}"></i>
+        <span class="flex-grow-1"><span class="d-block">{{ n.texto }}</span><span class="xp-notif-fecha">{{ n.get_tipo_display }} · hace {{ n.fecha|timesince }}</span></span>
+        {% if not n.leida %}<span class="xp-punto-nuevo" aria-label="Sin leer"></span>{% endif %}
+      </a>
+    {% empty %}<div class="xnx-vacio py-5"><i class="bi bi-bell-slash"></i><p class="small mt-2 mb-0">No tienes notificaciones.</p></div>{% endfor %}
+  </div>
+</div>
+{% endblock %}

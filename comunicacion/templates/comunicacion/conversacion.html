@@ -1,0 +1,25 @@
+{% extends "base_dashboard.html" %}{% load static %}
+{% block titulo %}Mensajes · {{ otra }}{% endblock %}
+{% block volver %}{% url 'bandeja' as destino %}{% include "partials/volver.html" with url=destino texto="Mensajes" %}{% endblock %}
+{% block titulo_pagina %}{{ otra }}{% endblock %}
+{% block subtitulo_pagina %}{% if otra.cargo %}{{ otra.cargo }} · {% endif %}{% for p in proyectos_compartidos %}{{ p.nombre }}{% if not forloop.last %}, {% endif %}{% empty %}Sin proyectos en común{% endfor %}{% endblock %}
+{% block accion_principal %}{% if puede_escribir %}<form method="post" action="{% url 'llamada_directa' otra.pk %}" target="_blank" class="m-0">{% csrf_token %}<button class="btn btn-success btn-sm"><i class="bi bi-camera-video me-1"></i>Videollamada</button></form>{% endif %}{% endblock %}
+{% block contenido %}
+<div class="xnx-card xp-chat xp-chat-directo" data-chat data-modo="directo" data-ultimo="{{ ultimo_id }}" data-url-nuevos="{% url 'conversacion_nuevos' otra.pk %}">
+  <div class="xp-chat-lista" data-chat-lista aria-live="polite">
+    {% for m in mensajes_chat %}
+      {% include "comunicacion/_mensaje.html" with m=m propio=m.propio autor=m.remitente modo="directo" tipo="normal" hora=m.fecha_envio %}
+    {% empty %}<p class="text-muted small text-center my-5" data-chat-vacio>Empieza la conversación con {{ otra.first_name }}.</p>{% endfor %}
+    <span id="ultimo"></span>
+  </div>
+  {% if puede_escribir %}
+    <form method="post" action="{% url 'conversacion' otra.pk %}" class="xp-chat-form" data-chat-form>{% csrf_token %}
+      <textarea name="contenido" rows="1" maxlength="{{ max_mensaje }}" class="form-control" placeholder="Escribe a {{ otra.first_name }}… (Enter envía)" aria-label="Mensaje para {{ otra }}" required></textarea>
+      <button type="submit" class="btn btn-primary" aria-label="Enviar"><i class="bi bi-send"></i></button>
+    </form>
+  {% else %}
+    <div class="xp-chat-form small text-muted">Ya no comparten un proyecto activo: puedes leer la conversación, pero no enviar mensajes nuevos.</div>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/chat.js' %}?v=1"></script>{% endblock %}

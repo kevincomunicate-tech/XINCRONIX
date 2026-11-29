@@ -43,6 +43,68 @@ class Mensaje(models.Model):
         return self.contenido[:50]
 
 
+class MensajeProyecto(models.Model):
+    """Chat grupal de un proyecto: lo ve todo el equipo."""
+
+    class Tipo(models.TextChoices):
+        NORMAL = "normal", "Mensaje"
+        SISTEMA = "sistema", "Aviso del sistema"
+        LLAMADA = "llamada", "Llamada"
+
+    proyecto = models.ForeignKey("dashboard.Proyecto", on_delete=models.CASCADE, related_name="mensajes_equipo")
+    autor = models.ForeignKey(Usuario, on_delete=models.SET_NULL, null=True, blank=True, related_name="mensajes_equipo")
+    contenido = models.TextField()
+    tipo = models.CharField(max_length=10, choices=Tipo.choices, default=Tipo.NORMAL)
+    enlace = models.URLField(max_length=300, blank=True)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [no_vacio("mensaje_proyecto", "contenido")]
+        ordering = ["fecha", "pk"]
+        indexes = [models.Index(fields=["proyecto", "fecha"], name="idx_mensaje_proyecto_fecha")]
+        verbose_name = "mensaje del equipo"
+        verbose_name_plural = "mensajes del equipo"
+
+    def __str__(self):
+        return self.contenido[:50]
+
+
+class Notificacion(models.Model):
+    """Aviso dentro de Xincronix (campana): asignaciones, comentarios, mensajes y llamadas."""
+
+    class Tipo(models.TextChoices):
+        ASIGNACION = "asignacion", "Tarea asignada"
+        COMENTARIO = "comentario", "Comentario"
+        MENSAJE = "mensaje", "Mensaje directo"
+        LLAMADA = "llamada", "Llamada"
+        EVENTO = "evento", "Evento"
+
+    usuario = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="notificaciones")
+    tipo = models.CharField(max_length=12, choices=Tipo.choices)
+    texto = models.CharField(max_length=255)
+    url = models.CharField(max_length=300, blank=True)
+    leida = models.BooleanField(default=False)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [no_vacio("notificacion", "texto")]
+        ordering = ["-fecha", "-pk"]
+        indexes = [models.Index(fields=["usuario", "leida", "-fecha"], name="idx_notificacion_usuario")]
+        verbose_name = "notificación"
+        verbose_name_plural = "notificaciones"
+
+    def __str__(self):
+        return self.texto
+
+    @classmethod
+    def avisar(cls, usuarios, tipo, texto, url="", excepto=None):
+        """Crea una notificación para cada persona (menos `excepto`, normalmente quien actúa)."""
+        excluido = getattr(excepto, "pk", None)
+        nuevas = [cls(usuario=u, tipo=tipo, texto=texto[:255], url=url[:300])
+                  for u in usuarios if u is not None and u.pk != excluido and u.is_active]
+        return cls.objects.bulk_create(nuevas)
+
+
 class Reunion(models.Model):
     """La columna 'fecha' original tenía ON UPDATE current_timestamp():
     al editar la reunión, ¡su fecha cambiaba a "ahora"! Aquí ya no."""

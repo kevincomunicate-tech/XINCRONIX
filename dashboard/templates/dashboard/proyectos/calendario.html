@@ -1,3 +1,63 @@
 {% extends "base_dashboard.html" %}
-{% block titulo %}Calendario · {{ proyecto.nombre }}{% endblock %}{% block titulo_pagina %}Calendario de proyecto{% endblock %}{% block subtitulo_pagina %}Eventos y fechas límite en una sola línea de tiempo{% endblock %}
-{% block contenido %}{% include "dashboard/proyectos/_secciones.html" with activa="calendario" %}<div class="row g-3"><div class="col-lg-8"><div class="xnx-card"><div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-calendar3 me-2"></i>Agenda</span></div><div class="xnx-card-body timeline">{% for e in eventos %}<div class="timeline-item"><div class="timeline-date">{{ e.inicia_en|date:"d M · H:i" }}</div><div><strong>{{ e.titulo }}</strong><p class="mb-0 small text-muted">{{ e.descripcion }}</p></div></div>{% endfor %}{% for t in tareas %}<div class="timeline-item task"><div class="timeline-date">{{ t.fecha_vencimiento|date:"d M" }}</div><div><strong>{{ t.titulo }}</strong><p class="mb-0 small text-muted">Fecha límite · {{ t.get_estado_display }}</p></div></div>{% empty %}{% if not eventos %}<p class="text-muted">Aún no hay eventos ni tareas con fecha.</p>{% endif %}{% endfor %}</div></div></div><div class="col-lg-4">{% if "calendario" in permisos %}<div class="xnx-card"><div class="xnx-card-header"><span class="xnx-card-title">Nuevo evento</span></div><div class="xnx-card-body"><form method="post" action="{% url 'evento_crear' proyecto.pk %}">{% csrf_token %}{% include "partials/formulario.html" with form=form una_columna=True %}<button class="btn btn-primary btn-sm mt-3">Agregar al calendario</button></form></div></div>{% endif %}</div></div>{% endblock %}
+{% block titulo %}Calendario · {{ proyecto.nombre }}{% endblock %}
+{% block titulo_pagina %}Calendario del proyecto{% endblock %}
+{% block subtitulo_pagina %}Eventos, fechas límite de las tareas y videollamadas en un solo lugar{% endblock %}
+{% block accion_principal %}<a href="{% url 'proyecto_calendario_ics' proyecto.pk %}" class="btn btn-outline-secondary btn-sm" title="Importar en Google Calendar, Outlook o Apple Calendar"><i class="bi bi-download me-1"></i>Exportar .ics</a>{% endblock %}
+{% block contenido %}
+{% include "dashboard/proyectos/_secciones.html" with activa="calendario" %}
+<div class="row g-3">
+  <div class="col-xl-9">
+    <div class="xnx-card">
+      <div class="xnx-card-body">
+        <div class="d-flex flex-wrap gap-2 mb-2" role="group" aria-label="Qué mostrar">
+          {% for codigo, nombre in filtros.items %}<a href="?mes={{ mes_param }}&ver={{ codigo }}" class="btn btn-sm {% if filtro == codigo %}btn-primary{% else %}btn-outline-secondary{% endif %}">{{ nombre }}</a>{% endfor %}
+        </div>
+        {% url 'proyecto_calendario' proyecto.pk as url_cal %}
+        {% if "calendario" in permisos %}
+          {% include "dashboard/partials/calendario_mes.html" with url_nuevo=url_cal extra_qs="&ver="|add:filtro %}
+        {% else %}
+          {% include "dashboard/partials/calendario_mes.html" with url_nuevo="" extra_qs="&ver="|add:filtro %}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-xl-3">
+    <div class="xnx-card mb-3">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-calendar-week me-2"></i>Próximos 14 días</span></div>
+      <div class="xnx-card-body">
+        {% for item in proximos %}
+          <div class="xp-agenda-item">
+            <div class="xp-agenda-fecha"><span>{{ item.fecha|date:"d" }}</span><small>{{ item.fecha|date:"M" }}</small></div>
+            <div class="min-w-0 flex-grow-1">
+              <div class="small fw-semibold text-truncate"><span class="xp-cal-muestra {{ item.clase }}"></span>{{ item.titulo }}</div>
+              <div class="xp-notif-fecha">
+                {% if item.tipo == "tarea" %}Fecha límite · {{ item.objeto.get_estado_display }}{% elif item.hora %}{{ item.hora|time:"H:i" }}{% else %}Todo el día{% endif %}
+                {% if item.tipo == "evento" and item.objeto.enlace %} · <a href="{{ item.objeto.enlace }}" target="_blank" rel="noopener">Unirse</a>{% endif %}
+                {% if item.tipo == "reunion" and item.objeto.enlace %} · <a href="{{ item.objeto.enlace }}" target="_blank" rel="noopener">Unirse</a>{% endif %}
+              </div>
+              {% if item.tipo == "evento" and "calendario" in permisos %}
+                <div class="d-flex gap-2 mt-1">
+                  <a href="{% url 'evento_editar' proyecto.pk item.objeto.pk %}" class="xp-link-mini">Editar</a>
+                  <form method="post" action="{% url 'evento_eliminar' proyecto.pk item.objeto.pk %}" class="m-0" onsubmit="return confirm('¿Eliminar este evento?');">{% csrf_token %}<button class="btn btn-link p-0 xp-link-mini text-danger">Eliminar</button></form>
+                </div>
+              {% endif %}
+            </div>
+          </div>
+        {% empty %}<p class="text-muted small mb-0">Nada programado en las próximas dos semanas.</p>{% endfor %}
+      </div>
+    </div>
+    {% if "calendario" in permisos %}
+    <div class="xnx-card" id="nuevo-evento">
+      <div class="xnx-card-header"><span class="xnx-card-title"><i class="bi bi-plus-circle me-2"></i>Nuevo evento</span></div>
+      <div class="xnx-card-body">
+        <form method="post" action="{% url 'evento_crear' proyecto.pk %}">{% csrf_token %}
+          {% include "partials/formulario.html" with form=form una_columna=True %}
+          <p class="form-text">Si eliges «Reunión» y no pones enlace, se crea una sala de videollamada automáticamente.</p>
+          <button class="btn btn-primary btn-sm mt-2 w-100">Agregar al calendario</button>
+        </form>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

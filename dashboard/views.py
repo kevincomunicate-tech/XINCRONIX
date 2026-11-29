@@ -19,8 +19,10 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.template.loader import render_to_string
 from django.utils.http import url_has_allowed_host_and_scheme
 
-from .forms import CorreccionForm, DocumentoForm, EventoForm, InvitacionForm, OrientacionProyectoForm, ProyectoForm, ProyectoLiderForm, TareaForm
+from .forms import CorreccionForm, DocumentoForm, InvitacionForm, OrientacionProyectoForm, ProyectoForm, ProyectoLiderForm, TareaForm
+from . import actividad, gemini
 from .metricas import metricas_proyectos, porcentaje
+from .sugerencias import pregunta_para_ia, sugerencias_para
 from .models import DocumentoProyecto, InvitacionProyecto, Lienzo, Proyecto, ProyectoMiembro, Tarea
 
 logger = logging.getLogger(__name__)
@@ -103,6 +105,7 @@ def proyecto_crear(request):
 def proyecto_detalle(request, pk):
     proyecto, permisos = _proyecto(request, pk)
     tareas = proyecto.tareas.select_related("asignado_a").all()
+    sugerencias = sugerencias_para(proyecto)
     return render(request, "dashboard/proyectos/detalle.html", {
         "proyecto": proyecto, "permisos": permisos, "tareas": tareas,
         "avance": proyecto.progreso, "miembros": proyecto.proyectomiembro_set.select_related("usuario"),
@@ -110,6 +113,10 @@ def proyecto_detalle(request, pk):
         "enlace_url": request.build_absolute_uri(reverse("proyecto_publico", args=[proyecto.enlace_publico])) if proyecto.visibilidad == Proyecto.Visibilidad.PUBLICO else "",
         "documentos": proyecto.documentos.select_related("subido_por")[:5],
         "correcciones": proyecto.correcciones.select_related("autor", "tarea")[:4],
+        "sugerencias": sugerencias,
+        "pregunta_ia": pregunta_para_ia(proyecto, sugerencias),
+        "ia_disponible": gemini.disponible(),
+        "actividad_reciente": proyecto.actividad.select_related("usuario")[:8],
     })
 
 
@@ -335,7 +342,10 @@ def tarea_crear(request, pk):
     if request.method == "POST" and form.is_valid():
         tarea = form.save(commit=False)
         tarea.proyecto, tarea.creado_por = proyecto, request.user
+        tarea.orden = actividad.siguiente_orden(proyecto, tarea.estado)
         tarea.save()
+        form.save_m2m()
+        actividad.tarea_creada(tarea, request.user)
         return redirect("proyecto_tablero", pk=pk)
     return render(request, "dashboard/tareas/form.html", {"form": form, "proyecto": proyecto})
 
@@ -349,10 +359,12 @@ def _tarea(request, pk):
 @login_required
 def tarea_editar(request, pk):
     tarea = _tarea(request, pk)
+    estado_anterior, asignado_anterior = tarea.estado, tarea.asignado_a_id
     form = TareaForm(request.POST or None, instance=tarea, proyecto=tarea.proyecto)
     if request.method == "POST" and form.is_valid():
-        form.save()
-        return redirect("proyecto_tablero", pk=tarea.proyecto_id)
+        tarea = form.save()
+        actividad.tarea_editada(tarea, request.user, estado_anterior, asignado_anterior)
+        return redirect("tarea_detalle", pk=tarea.pk)
     return render(request, "dashboard/tareas/form.html", {"form": form, "proyecto": tarea.proyecto, "tarea": tarea})
 
 
@@ -366,50 +378,12 @@ def tarea_eliminar(request, pk):
     return render(request, "confirmar_eliminar.html", {"titulo": "Eliminar tarea", "objeto": tarea.titulo, "consecuencias": ["La tarea desaparecerá del tablero, calendario y estadísticas."], "url_cancelar": reverse("proyecto_tablero", args=[proyecto_id])})
 
 
-@login_required
-@ensure_csrf_cookie
-def proyecto_tablero(request, pk):
-    proyecto, permisos = _proyecto(request, pk)
-    columnas = [(estado, etiqueta, proyecto.tareas.filter(estado=estado)) for estado, etiqueta in Tarea.Estado.choices]
-    return render(request, "dashboard/proyectos/tablero.html", {"proyecto": proyecto, "permisos": permisos, "columnas": columnas})
 
 
-@login_required
-@require_POST
-def tarea_mover(request, pk, tarea_pk):
-    proyecto, permisos = _proyecto(request, pk, "tareas")
-    try:
-        estado = json.loads(request.body).get("estado")
-    except (json.JSONDecodeError, AttributeError):
-        return HttpResponseBadRequest("JSON inválido")
-    if estado not in Tarea.Estado.values:
-        return HttpResponseBadRequest("Estado inválido")
-    tarea = get_object_or_404(Tarea, pk=tarea_pk, proyecto=proyecto)
-    tarea.estado = estado
-    tarea.save(update_fields=["estado", "fecha_completada"])
-    return JsonResponse({"ok": True, "estado": tarea.estado, "progreso": proyecto.progreso})
 
 
-@login_required
-def proyecto_calendario(request, pk):
-    proyecto, permisos = _proyecto(request, pk)
-    tareas = proyecto.tareas.exclude(fecha_vencimiento__isnull=True)
-    return render(request, "dashboard/proyectos/calendario.html", {"proyecto": proyecto, "permisos": permisos, "eventos": proyecto.eventos.all(), "tareas": tareas, "form": EventoForm()})
 
 
-@login_required
-@require_POST
-def evento_crear(request, pk):
-    proyecto, _ = _proyecto(request, pk, "calendario")
-    form = EventoForm(request.POST)
-    if form.is_valid():
-        evento = form.save(commit=False)
-        evento.proyecto, evento.creado_por = proyecto, request.user
-        evento.save()
-        messages.success(request, "Evento agregado al calendario.")
-    else:
-        messages.error(request, "No se pudo crear el evento. Revisa las fechas.")
-    return redirect("proyecto_calendario", pk=pk)
 
 
 @login_required
@@ -418,13 +392,6 @@ def proyecto_roadmap(request, pk):
     return render(request, "dashboard/proyectos/roadmap.html", {"proyecto": proyecto, "permisos": permisos, "hitos": proyecto.tareas.exclude(fecha_vencimiento__isnull=True).order_by("fecha_vencimiento")})
 
 
-@login_required
-def proyecto_analytics(request, pk):
-    proyecto, permisos = _proyecto(request, pk)
-    tareas = proyecto.tareas.all()
-    total = tareas.count()
-    estados = [{"codigo": codigo, "nombre": nombre, "total": tareas.filter(estado=codigo).count()} for codigo, nombre in Tarea.Estado.choices]
-    return render(request, "dashboard/proyectos/analytics.html", {"proyecto": proyecto, "permisos": permisos, "total": total, "hechas": tareas.filter(estado=Tarea.Estado.HECHA).count(), "vencidas": sum(1 for tarea in tareas if tarea.vencida), "estados": estados, "avance": proyecto.progreso})
 
 
 @login_required
