@@ -1,13 +1,120 @@
 {% extends "base_dashboard.html" %}{% load static %}
 {% block titulo %}Tablero · {{ proyecto.nombre }}{% endblock %}
 {% block titulo_pagina %}Tablero de ejecución{% endblock %}
-{% block subtitulo_pagina %}Arrastra las tareas o cambia su estado desde la tarjeta{% endblock %}
+{% block subtitulo_pagina %}Arrastra las tarjetas entre columnas o para reordenarlas{% endblock %}
 {% block accion_principal %}{% if "tareas" in permisos %}<a href="{% url 'tarea_crear' proyecto.pk %}" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Nueva tarea</a>{% endif %}{% endblock %}
 {% block contenido %}
 {% include "dashboard/proyectos/_secciones.html" with activa="tablero" %}
-<div class="kanban" data-move-url="{% url 'tarea_mover' proyecto.pk 0 %}">
-{% for estado, etiqueta, tareas in columnas %}<section class="kanban-column" data-estado="{{ estado }}"><h2>{{ etiqueta }} <span>{{ tareas|length }}</span></h2><div class="kanban-drop">
-{% for t in tareas %}<article class="task-card" draggable="{% if 'tareas' in permisos %}true{% else %}false{% endif %}" data-tarea="{{ t.pk }}"><div class="d-flex justify-content-between"><strong>{{ t.titulo }}</strong><span class="priority-{{ t.prioridad }}"></span></div><p>{{ t.descripcion|truncatechars:90 }}</p><div class="small text-muted">{{ t.asignado_a|default:"Sin asignar" }} · {{ t.fecha_vencimiento|date:"j M"|default:"Sin fecha" }}</div>
-{% if "tareas" in permisos %}<label class="small mt-2" for="estado-tarea-{{ t.pk }}">Cambiar estado</label><select id="estado-tarea-{{ t.pk }}" class="form-select form-select-sm task-status-select" data-original="{{ t.estado }}">{% for codigo, nombre, _ in columnas %}<option value="{{ codigo }}" {% if t.estado == codigo %}selected{% endif %}>{{ nombre }}</option>{% endfor %}</select><div class="mt-2"><a href="{% url 'tarea_editar' t.pk %}" class="small">Editar</a></div>{% endif %}</article>{% empty %}<div class="kanban-empty">Sin tareas</div>{% endfor %}
-</div></section>{% endfor %}</div>
-{% endblock %}{% block scripts %}<script src="{% static 'js/tablero.js' %}?v=2"></script>{% endblock %}
+
+{# Filtros (se aplican en el navegador y quedan en la URL para compartir la vista) #}
+<div class="xp-filtros mb-3" id="filtrosTablero" role="search" aria-label="Filtrar tareas">
+  <div class="xp-filtro-busqueda"><i class="bi bi-search"></i><input type="search" class="form-control form-control-sm" data-filtro="q" placeholder="Buscar por título o #número" aria-label="Buscar tareas"></div>
+  <select class="form-select form-select-sm" data-filtro="responsable" aria-label="Responsable">
+    <option value="">Todos los responsables</option>
+    <option value="yo">Asignadas a mí</option>
+    <option value="nadie">Sin asignar</option>
+    {% for p in personas %}<option value="{{ p.pk }}">{{ p }}</option>{% endfor %}
+  </select>
+  <select class="form-select form-select-sm" data-filtro="prioridad" aria-label="Prioridad">
+    <option value="">Cualquier prioridad</option>
+    {% for codigo, nombre in prioridades %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}
+  </select>
+  <select class="form-select form-select-sm" data-filtro="tipo" aria-label="Tipo">
+    <option value="">Todos los tipos</option>
+    {% for codigo, nombre in tipos %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}
+  </select>
+  {% if etiquetas %}
+  <select class="form-select form-select-sm" data-filtro="etiqueta" aria-label="Etiqueta">
+    <option value="">Todas las etiquetas</option>
+    {% for e in etiquetas %}<option value="{{ e.pk }}">{{ e.nombre }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <label class="xp-chip-check"><input type="checkbox" data-filtro="vencidas"> Vencidas</label>
+  <label class="xp-chip-check"><input type="checkbox" data-filtro="bloqueadas"> Bloqueadas</label>
+  <button type="button" class="btn btn-link btn-sm" id="limpiarFiltros">Limpiar</button>
+  <span class="xp-filtro-resultado small text-muted" id="resultadoFiltro" aria-live="polite"></span>
+  <div class="ms-auto d-flex gap-2">
+    {% if "tareas" in permisos %}<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#panelEtiquetas" aria-expanded="false"><i class="bi bi-tags me-1"></i>Etiquetas</button>{% endif %}
+    {% if "miembros" in permisos %}<button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="collapse" data-bs-target="#panelWip" aria-expanded="false"><i class="bi bi-speedometer2 me-1"></i>Límites WIP</button>{% endif %}
+  </div>
+</div>
+
+{% if "tareas" in permisos %}
+<div class="collapse mb-3" id="panelEtiquetas"><div class="xnx-card"><div class="xnx-card-body">
+  <div class="d-flex flex-wrap gap-2 mb-3">
+    {% for e in etiquetas %}
+      <form method="post" action="{% url 'etiqueta_eliminar' proyecto.pk e.pk %}" class="m-0">{% csrf_token %}
+        <span class="xp-etiqueta xp-color-{{ e.color }}">{{ e.nombre }} <button class="xp-etiqueta-x" aria-label="Eliminar etiqueta {{ e.nombre }}" title="Eliminar">×</button></span>
+      </form>
+    {% empty %}<span class="small text-muted">Aún no hay etiquetas. Crea algunas como «frontend», «backend» o «urgente».</span>{% endfor %}
+  </div>
+  <form method="post" action="{% url 'etiqueta_crear' proyecto.pk %}" class="xnx-form-fila">{% csrf_token %}
+    <input name="nombre" maxlength="40" class="form-control form-control-sm" placeholder="Nombre de la etiqueta" aria-label="Nombre de la etiqueta" required>
+    <select name="color" class="form-select form-select-sm" aria-label="Color">{% for codigo, nombre in colores %}<option value="{{ codigo }}">{{ nombre }}</option>{% endfor %}</select>
+    <button class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Crear</button>
+  </form>
+</div></div></div>
+{% endif %}
+
+{% if "miembros" in permisos %}
+<div class="collapse mb-3" id="panelWip"><div class="xnx-card"><div class="xnx-card-body">
+  <p class="small text-muted mb-2">Máximo de tareas por columna. Si se supera, la columna se marca en rojo para avisar del cuello de botella. Vacío = sin límite.</p>
+  <form method="post" action="{% url 'limites_wip' proyecto.pk %}" class="xnx-form-fila">{% csrf_token %}
+    {% for campo in form_wip %}<label class="small d-flex align-items-center gap-1">{{ campo.label }} {{ campo }}</label>{% endfor %}
+    <button class="btn btn-primary btn-sm">Guardar límites</button>
+  </form>
+</div></div></div>
+{% endif %}
+
+<div class="kanban xp-kanban" data-move-url="{% url 'tarea_mover' proyecto.pk 0 %}" data-yo="{{ request.user.pk }}" data-editable="{% if 'tareas' in permisos %}1{% else %}0{% endif %}">
+{% for col in columnas %}
+  <section class="kanban-column{% if col.excedido %} xp-wip-excedido{% endif %}" data-estado="{{ col.estado }}" data-limite="{{ col.limite|default:'' }}" aria-label="{{ col.etiqueta }}">
+    <h2>
+      <span class="xp-col-titulo"><span class="xp-col-punto xp-estado-{{ col.estado }}"></span>{{ col.etiqueta }}</span>
+      <span class="xp-col-contador" title="Tareas{% if col.limite %} / límite WIP{% endif %}"><span data-contador>{{ col.tareas|length }}</span>{% if col.limite %}/{{ col.limite }}{% endif %}</span>
+    </h2>
+    {% if col.puntos %}<div class="xp-col-puntos small text-muted">{{ col.puntos }} pts</div>{% endif %}
+    <div class="kanban-drop">
+    {% for t in col.tareas %}
+      <article class="task-card xp-tarjeta xp-tipo-{{ t.tipo }}{% if t.vencida %} xp-vencida{% endif %}{% if t.bloqueada %} xp-bloqueada{% endif %}"
+               draggable="{% if 'tareas' in permisos %}true{% else %}false{% endif %}" data-tarea="{{ t.pk }}"
+               data-texto="{{ t.titulo|lower }} {{ t.clave }}" data-responsable="{{ t.asignado_a_id|default:'' }}"
+               data-prioridad="{{ t.prioridad }}" data-tipo="{{ t.tipo }}" data-etiquetas="{% for e in t.etiquetas.all %}{{ e.pk }} {% endfor %}"
+               data-vencida="{% if t.vencida %}1{% endif %}" data-bloqueada="{% if t.bloqueada %}1{% endif %}">
+        <div class="xp-tarjeta-top">
+          <span class="xp-clave"><i class="bi {{ t.icono_tipo }}" title="{{ t.get_tipo_display }}"></i> {{ t.clave }}</span>
+          <span class="d-flex align-items-center gap-1">
+            {% if t.bloqueada %}<i class="bi bi-slash-circle text-danger" title="Bloqueada"></i>{% endif %}
+            <span class="priority-{{ t.prioridad }}" title="Prioridad {{ t.get_prioridad_display|lower }}"></span>
+          </span>
+        </div>
+        <a href="{% url 'tarea_detalle' t.pk %}" class="xp-tarjeta-titulo">{{ t.titulo }}</a>
+        {% if t.etiquetas.all %}<div class="xp-etiquetas">{% for e in t.etiquetas.all %}<span class="xp-etiqueta xp-color-{{ e.color }}">{{ e.nombre }}</span>{% endfor %}</div>{% endif %}
+        <div class="xp-tarjeta-meta">
+          {% if t.fecha_vencimiento %}<span class="xp-meta{% if t.vencida %} xp-meta-alerta{% elif t.vence_pronto %} xp-meta-aviso{% endif %}" title="Fecha límite"><i class="bi bi-calendar-event"></i> {{ t.fecha_vencimiento|date:"j M" }}</span>{% endif %}
+          {% if t.checklist_total %}<span class="xp-meta{% if t.checklist_hechos == t.checklist_total %} xp-meta-ok{% endif %}" title="Lista de verificación"><i class="bi bi-check2-all"></i> {{ t.checklist_hechos }}/{{ t.checklist_total }}</span>{% endif %}
+          {% if t.num_comentarios %}<span class="xp-meta" title="Comentarios"><i class="bi bi-chat"></i> {{ t.num_comentarios }}</span>{% endif %}
+          {% if t.estimacion is not None %}<span class="xp-meta xp-puntos" title="Estimación">{{ t.estimacion }} pts</span>{% endif %}
+          <span class="ms-auto">{% if t.asignado_a %}<span class="xp-avatar-mini" title="{{ t.asignado_a }}">{{ t.asignado_a.iniciales }}</span>{% else %}<span class="xp-avatar-mini xp-sin-asignar" title="Sin asignar"><i class="bi bi-person"></i></span>{% endif %}</span>
+        </div>
+        {% if "tareas" in permisos %}
+          <label class="visually-hidden" for="estado-tarea-{{ t.pk }}">Cambiar estado de {{ t.clave }}</label>
+          <div class="mt-2"><select id="estado-tarea-{{ t.pk }}" class="form-select form-select-sm task-status-select" data-original="{{ t.estado }}">
+            {% for codigo, nombre in estados %}<option value="{{ codigo }}" {% if t.estado == codigo %}selected{% endif %}>{{ nombre }}</option>{% endfor %}
+          </select></div>
+        {% endif %}
+      </article>
+    {% endfor %}
+      <div class="kanban-empty"{% if col.tareas %} hidden{% endif %}>Sin tareas</div>
+    </div>
+    {% if "tareas" in permisos %}
+      <form method="post" action="{% url 'tarea_rapida' proyecto.pk %}" class="xp-rapida">{% csrf_token %}
+        <input type="hidden" name="estado" value="{{ col.estado }}">
+        <input name="titulo" maxlength="200" class="form-control form-control-sm" placeholder="+ Agregar tarea" aria-label="Nueva tarea en {{ col.etiqueta }}" required>
+      </form>
+    {% endif %}
+  </section>
+{% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{% static 'js/tablero.js' %}?v=3"></script>{% endblock %}

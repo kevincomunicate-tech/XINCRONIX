@@ -93,6 +93,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "cuentas.context_processors.politica_usuario",  # menú según el perfil
                 "cuentas.context_processors.inicio_google",     # botón "Continuar con Google"
+                "comunicacion.context_processors.avisos",      # notificaciones y mensajes sin leer
                 "dashboard.context_processors.invitaciones",    # campana de invitaciones pendientes
             ],
         },
@@ -284,6 +285,16 @@ GEMINI_LIMITE_POR_HORA = int(os.getenv("GEMINI_LIMITE_POR_HORA", "60"))
 # ---------------------------------------------------------------------------
 
 GITHUB_TOKEN = os.getenv("GITHUB_TOKEN", "").strip()
+
+
+# ---------------------------------------------------------------------------
+# Videollamadas del equipo
+#
+# Por defecto Jitsi Meet: gratis, sin cuenta ni clave. Con un servidor Jitsi
+# propio, cambia la URL base en .env (ej.: https://meet.tu-dominio.com).
+# ---------------------------------------------------------------------------
+
+VIDEOLLAMADAS_URL_BASE = os.getenv("VIDEOLLAMADAS_URL_BASE", "https://meet.jit.si").strip() or "https://meet.jit.si"
 
 
 # ---------------------------------------------------------------------------
